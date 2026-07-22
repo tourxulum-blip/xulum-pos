@@ -367,6 +367,18 @@
   </div>
 </div>
 
+<!-- MODAL CONFIRMAR ELIMINAR VENTA -->
+<div class="modal-overlay" id="modal-confirm-del-venta">
+  <div class="modal">
+    <h3>🗑️ Eliminar Venta</h3>
+    <p id="confirm-del-venta-text">¿Seguro que deseas eliminar esta venta? Esta acción no se puede deshacer.</p>
+    <div class="btn-row">
+      <button class="btn btn-danger" onclick="confirmarEliminarVenta()">Sí, eliminar</button>
+      <button class="btn btn-secondary" onclick="closeConfirmDelVentaModal()">Cancelar</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL CONFIRMAR ELIMINAR -->
 <div class="modal-overlay" id="modal-confirm-del">
   <div class="modal">
@@ -739,7 +751,8 @@ function renderVentasTable() {
       <td><span class="badge badge-${(v.formaPago||'').toLowerCase()}">${v.formaPago}</span></td>
       <td class="amount amount-total">${fmt(v.total)}</td>
       <td class="amount amount-vendor">${fmt(v.gananciaVendedor != null ? v.gananciaVendedor : v.totalVendedor)}</td>
-      <td><button class="btn btn-success btn-sm" onclick="reimprimirTicket(${v.folio-1})">🖨️</button></td>
+      <td><button class="btn btn-success btn-sm" onclick="reimprimirTicket(${v.folio})">🖨️</button></td>
+      <td><button class="btn btn-danger btn-sm" onclick="pedirEliminarVenta(${v.folio})">🗑️</button></td>
     </tr>`).join('');
 
   wrap.innerHTML = `
@@ -748,7 +761,7 @@ function renderVentasTable() {
         <th>#</th><th>Fecha</th><th>Vendedor</th><th>Cupón</th><th>Actividad</th>
         <th>Adultos</th><th>Niños</th><th>P.Adulto</th><th>P.Niño</th>
         <th>T.Adultos</th><th>T.Niños</th><th>Parking</th><th>Serv. Entrada</th><th>Impuesto Actividad</th>
-        <th>Pago</th><th>TOTAL</th><th>Ganancia Vendedor</th><th>🖨️</th>
+        <th>Pago</th><th>TOTAL</th><th>Ganancia Vendedor</th><th>🖨️</th><th>🗑️</th>
       </tr></thead>
       <tbody>${rows}</tbody>
     </table>`;
@@ -774,9 +787,10 @@ function mostrarTicket(v) {
   document.getElementById('modal-ticket').classList.add('open');
 }
 
-function reimprimirTicket(idx) {
-  const v = [...state.ventas].reverse()[idx] || state.ventas[state.ventas.length - 1 - idx];
-  if (v) mostrarTicket(v);
+function reimprimirTicket(folio) {
+  const v = state.ventas.find(v => +v.folio === +folio);
+  if (v) { currentTicket = v; mostrarTicket(v); }
+  else toast('⚠️ Ticket no encontrado', 'error');
 }
 
 function closeTicketModal() {
@@ -810,8 +824,13 @@ function generarTicketHTML(v) {
     </div>
     <div class="tk-row" style="margin-top:3px"><span class="tk-label">Forma de pago</span><span class="tk-value">${(v.formaPago||'').toUpperCase()}</span></div>
     <hr class="tk-div">
+    <div class="tk-footer" style="font-style:italic;">No reembolso. Solo cambio de actividad.</div>
+    <div style="margin:10px 0 4px;">
+      <div class="tk-footer" style="text-align:left;margin-bottom:14px;">Firma del cliente:</div>
+      <div style="border-top:1px solid #aaa;width:100%;"></div>
+    </div>
+    <hr class="tk-div">
     <div class="tk-footer">Gracias por tu visita</div>
-    <div class="tk-footer">www.xulum.mx</div>
     <div class="tk-footer" style="margin-top:5px">${v.fecha} ${hora}</div>`;
 }
 
@@ -939,6 +958,34 @@ async function confirmarEliminar() {
   } catch(e) { toast('❌ Error al eliminar', 'error'); }
 }
 
+// ── ELIMINAR VENTA ────────────────────────────────────────────────────────────
+let pendingDeleteVenta = null;
+function pedirEliminarVenta(folio) {
+  const v = state.ventas.find(v => +v.folio === +folio);
+  pendingDeleteVenta = folio;
+  const desc = v ? `Folio #${String(folio).padStart(4,'0')} — ${v.actividad} — ${v.fecha} — ${fmt(v.total)}` : `Folio #${folio}`;
+  document.getElementById('confirm-del-venta-text').textContent =
+    `¿Seguro que deseas eliminar la venta: ${desc}? Esta acción no se puede deshacer.`;
+  document.getElementById('modal-confirm-del-venta').classList.add('open');
+}
+function closeConfirmDelVentaModal() {
+  document.getElementById('modal-confirm-del-venta').classList.remove('open');
+  pendingDeleteVenta = null;
+}
+async function confirmarEliminarVenta() {
+  if (!pendingDeleteVenta) return;
+  try {
+    const res = await api({ action: 'eliminarVenta', folio: pendingDeleteVenta });
+    if (res.ok) {
+      closeConfirmDelVentaModal();
+      await cargarVentas();
+      toast('🗑️ Venta eliminada correctamente', 'success');
+    } else {
+      toast('❌ No se pudo eliminar (revisar Apps Script)', 'error');
+    }
+  } catch(e) { toast('❌ Error al eliminar', 'error'); }
+}
+
 // ── EXPORTAR CSV ───────────────────────────────────────────────────────────
 function exportCSV() {
   const headers = ['Folio','Fecha','Vendedor','Cupón','Actividad','Adultos','Niños',
@@ -966,7 +1013,7 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     if (document.getElementById('panel-ventas').classList.contains('active')) guardarVenta();
   }
-  if (e.key === 'Escape') { closeModal(); closeTicketModal(); closeEditVendModal(); closeEditActModal(); closeConfirmDelModal(); }
+  if (e.key === 'Escape') { closeModal(); closeTicketModal(); closeEditVendModal(); closeEditActModal(); closeConfirmDelModal(); closeConfirmDelVentaModal(); }
 });
 </script>
 </body>
