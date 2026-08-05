@@ -115,21 +115,21 @@
   .ticket-modal{background:#0c2622;border:1px solid rgba(127,209,189,.2);border-radius:20px;padding:30px;width:340px;box-shadow:0 24px 64px rgba(0,0,0,.6);}
   .ticket-preview{background:#fdfcf8;color:#0a211e;font-family:'Courier New',monospace;font-size:11px;padding:20px 16px;border-radius:6px;width:100%;border:1px solid #d0c8b4;}
   .tk-topline{border-top:2px solid #111;margin-bottom:10px;}
-  .tk-scan-es{text-align:center;font-size:10px;font-weight:800;color:#111;margin-top:4px;}
-  .tk-scan-en{text-align:center;font-size:8px;font-style:italic;color:#555;margin-top:4px;margin-bottom:6px;}
+  .tk-scan-es{text-align:center;font-size:10px;font-weight:900;color:#000;margin-top:4px;}
+  .tk-scan-en{text-align:center;font-size:8px;font-style:italic;font-weight:700;color:#000;margin-top:4px;margin-bottom:6px;}
   .tk-map{display:block;width:100%;height:auto;margin:6px auto 0;border:1px solid #111;}
   .tk-center{text-align:center;}
   .tk-mark{font-family:'Cormorant Garamond',serif;font-size:21px;font-weight:700;letter-spacing:5px;text-align:center;color:#0f3530;line-height:1;}
   .tk-mark .x-dot{color:#b3925f;}
-  .tk-sub{font-size:8px;letter-spacing:2px;text-align:center;color:#555;margin-top:2px;}
-  .tk-div{border:none;border-top:1px dashed #999;margin:7px 0;}
+  .tk-sub{font-size:8px;letter-spacing:2px;text-align:center;color:#111;font-weight:700;margin-top:2px;}
+  .tk-div{border:none;border-top:1px dashed #555;margin:7px 0;}
   .tk-row{display:flex;justify-content:space-between;margin-bottom:2px;}
-  .tk-label{font-size:9px;color:#555;}
+  .tk-label{font-size:9px;color:#111;font-weight:700;}
   .tk-value{font-size:10px;font-weight:bold;color:#000;}
-  .tk-act{font-size:11px;font-weight:bold;letter-spacing:1px;text-align:center;margin:5px 0;}
+  .tk-act{font-size:11px;font-weight:900;letter-spacing:1px;text-align:center;margin:5px 0;color:#000;}
   .tk-total-label{font-size:11px;font-weight:bold;letter-spacing:1px;}
   .tk-total-value{font-size:14px;font-weight:bold;}
-  .tk-footer{text-align:center;font-size:8px;color:#555;margin-top:3px;}
+  .tk-footer{text-align:center;font-size:8px;color:#111;font-weight:700;margin-top:3px;}
 
   @media print {
     body > *:not(#print-area) { display: none !important; }
@@ -653,9 +653,16 @@ async function guardarVenta() {
   const impuestoActividadTotal = impuestoActividad * personas;
   const gananciaVendedor = ((tA + tN) - impuestoActividadTotal) * comision / 100;
 
+  // Obtener el siguiente folio real desde el backend
+  let nextFolio = state.ventas.length + 1;
+  try {
+    const folioRes = await api({ action: 'getNextFolio' });
+    if (folioRes && folioRes.ok) nextFolio = folioRes.nextFolio;
+  } catch(e) { /* usa fallback */ }
+
   const venta = {
     action:        'guardarVenta',
-    folio:         state.ventas.length + 1,
+    folio:         nextFolio,
     fecha,
     vendedor,
     vendedorId,
@@ -791,10 +798,22 @@ function mostrarTicket(v) {
   document.getElementById('modal-ticket').classList.add('open');
 }
 
-function reimprimirTicket(folio) {
-  const v = state.ventas.find(v => +v.folio === +folio);
+async function reimprimirTicket(folio) {
+  // Primero buscar en caché local
+  let v = state.ventas.find(v => +v.folio === +folio);
+  if (!v) {
+    // Si no está en caché, recargar todas las ventas del backend
+    try {
+      toast('Cargando ticket...', '');
+      const res = await api({ action: 'getVentas' });
+      if (res.ok) {
+        state.ventas = res.ventas;
+        v = state.ventas.find(v => +v.folio === +folio);
+      }
+    } catch(e) { /* continúa */ }
+  }
   if (v) { currentTicket = v; mostrarTicket(v); }
-  else toast('⚠️ Ticket no encontrado', 'error');
+  else toast('⚠️ Ticket #' + folio + ' no encontrado', 'error');
 }
 
 function closeTicketModal() {
@@ -829,7 +848,7 @@ function generarTicketHTML(v) {
     </div>
     <div class="tk-row" style="margin-top:3px"><span class="tk-label">Forma de pago</span><span class="tk-value">${(v.formaPago||'').toUpperCase()}</span></div>
     <hr class="tk-div">
-    <div class="tk-footer" style="font-style:italic;">No reembolso. Solo cambio de actividad.</div>
+    <div class="tk-footer" style="font-style:italic;font-weight:900;color:#000;">No reembolso. Solo cambio de actividad.</div>
     <div style="margin:10px 0 4px;">
       <div class="tk-footer" style="text-align:left;margin-bottom:14px;">Firma del cliente:</div>
       <div style="border-top:1px solid #aaa;width:100%;"></div>
